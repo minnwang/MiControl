@@ -12,7 +12,12 @@ public sealed class SettingsForm : Form
     private readonly Label _perf = new() { AutoSize = true };
     private readonly Label _charge = new() { AutoSize = true };
     private readonly Label _health = new() { AutoSize = true };
-    private readonly CheckBox _autoFull = new() { Text = "插电时自动切换到全速模式", AutoSize = true };
+    private readonly Label _dcLabel = new() { Text = "拔电时切换", AutoSize = true };
+    private readonly Label _acLabel = new() { Text = "插电时切换", AutoSize = true };
+    private readonly ComboBox _dcCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
+    private readonly ComboBox _acCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
+    private readonly Label _dcSuffix = new() { Text = "模式", AutoSize = true };
+    private readonly Label _acSuffix = new() { Text = "模式", AutoSize = true };
 
     private readonly Label _refreshLabel = new() { Text = "电量刷新间隔", AutoSize = true };
     private readonly NumericUpDown _refresh = new() { Minimum = 1, Maximum = 60, Width = 64 };
@@ -27,7 +32,12 @@ public sealed class SettingsForm : Form
 
     private readonly int _rowH;
     private readonly int _ctlH;
-    private readonly int _rowTop = 262;
+    private readonly int _rowTop = 292;
+
+    private static readonly (int Value, string Label)[] PowerModeChoices =
+    {
+        (-1, "不切换"), (0x02, "静音"), (0x09, "智能"), (0x03, "性能"), (0x04, "全速")
+    };
 
     // code, display name, default action, human readable default
     private static readonly (string Code, string Name, string Default, string DefaultText)[] Keys =
@@ -72,13 +82,28 @@ public sealed class SettingsForm : Form
         _perf.Location = new Point(18, 68);
         _charge.Location = new Point(18, 92);
         _health.Location = new Point(18, 116);
-        _autoFull.Location = new Point(18, 146);
-        Controls.AddRange(new Control[] { _battery, _perf, _charge, _health, _autoFull });
+        foreach (var (value, label) in PowerModeChoices)
+        {
+            _dcCombo.Items.Add(label);
+            _acCombo.Items.Add(label);
+        }
 
-        _refreshLabel.Location = new Point(18, 183);
-        _refresh.Location = new Point(160, 180);
+        _dcLabel.Location = new Point(18, 148);
+        _dcCombo.Location = new Point(128, 144);
+        _dcCombo.Size = new Size(80, _ctlH);
+        _dcSuffix.Location = new Point(216, 148);
+
+        _acLabel.Location = new Point(18, 182);
+        _acCombo.Location = new Point(128, 178);
+        _acCombo.Size = new Size(80, _ctlH);
+        _acSuffix.Location = new Point(216, 182);
+
+        Controls.AddRange(new Control[] { _battery, _perf, _charge, _health, _dcLabel, _dcCombo, _dcSuffix, _acLabel, _acCombo, _acSuffix });
+
+        _refreshLabel.Location = new Point(18, 217);
+        _refresh.Location = new Point(160, 214);
         _refresh.Size = new Size(60, _ctlH);
-        _refreshUnit.Location = new Point(230, 183);
+        _refreshUnit.Location = new Point(230, 217);
         _refresh.TextAlign = HorizontalAlignment.Center;
         Controls.AddRange(new Control[] { _refreshLabel, _refresh, _refreshUnit });
 
@@ -91,7 +116,7 @@ public sealed class SettingsForm : Form
         {
             Text = "快捷键",
             Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold),
-            Location = new Point(16, 222),
+            Location = new Point(16, 252),
             AutoSize = true
         });
 
@@ -149,10 +174,8 @@ public sealed class SettingsForm : Form
         Controls.Add(close);
         AcceptButton = close;
 
-        _autoFull.Click += (_, _) =>
-        {
-            try { _ipc.SetAutoFull(_autoFull.Checked); } catch { }
-        };
+        _dcCombo.SelectedIndexChanged += (_, _) => SavePowerModes();
+        _acCombo.SelectedIndexChanged += (_, _) => SavePowerModes();
 
 
         Load += (_, _) => Reload();
@@ -288,12 +311,23 @@ public sealed class SettingsForm : Form
             _perf.Text = $"运行模式：{PerfName(st.Perf)}";
             _charge.Text = $"充电上限：{st.ChargePct}%";
             _health.Text = $"电池健康：{(st.Health >= 0 ? st.Health + "%" : "—")}　适配器：{(st.Watts > 0 ? st.Watts + " W" : "—")}";
-            _autoFull.Checked = st.AutoFull;
+            _loading = true;
+            _dcCombo.SelectedIndex = Math.Max(0, Array.FindIndex(PowerModeChoices, x => x.Value == st.OnBatteryMode));
+            _acCombo.SelectedIndex = Math.Max(0, Array.FindIndex(PowerModeChoices, x => x.Value == st.OnAcMode));
+            _loading = false;
         }
         catch
         {
             _battery.Text = "无法连接 MiControl 服务";
         }
+    }
+
+    private void SavePowerModes()
+    {
+        if (_loading) return;
+        int dc = PowerModeChoices[_dcCombo.SelectedIndex].Value;
+        int ac = PowerModeChoices[_acCombo.SelectedIndex].Value;
+        try { _ipc.SetPowerModes(ac, dc); } catch { }
     }
 
     private static string PerfName(int mode) => mode switch
@@ -306,6 +340,9 @@ public sealed class SettingsForm : Form
         _ => $"未知 (0x{mode:X2})"
     };
 }
+
+
+
 
 
 

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace MiControl.Service;
@@ -9,6 +9,12 @@ public sealed class AppState
     public bool ChargeProtectEnabled { get; set; } = true;
     public PerfMode PerfMode { get; set; } = PerfMode.Smart;
     public bool AutoFullSpeedOnAc { get; set; } = false;
+
+    /// <summary>Mode to apply when the AC adapter is plugged in; null = leave the mode alone.</summary>
+    public PerfMode? OnAcMode { get; set; } = PerfMode.FullSpeed;
+
+    /// <summary>Mode to apply when running on battery; null = leave the mode alone.</summary>
+    public PerfMode? OnBatteryMode { get; set; } = PerfMode.Quiet;
     public bool AutoStart { get; set; } = true;
     public int PreviousPerfMode { get; set; } = 0x09;
 
@@ -65,7 +71,17 @@ public sealed class StateStore
             {
                 var json = File.ReadAllText(FilePath);
                 var s = JsonSerializer.Deserialize(json, StateJsonContext.Default.AppState);
-                if (s is not null) return s;
+                if (s is not null)
+                {
+                    // Migrate the old single switch to the two per-power-state modes.
+                    if (!json.Contains("\"OnAcMode\"") && s.AutoFullSpeedOnAc)
+                    {
+                        s.OnAcMode = PerfMode.FullSpeed;
+                        s.OnBatteryMode = PerfMode.Quiet;
+                        s.AutoFullSpeedOnAc = false;
+                    }
+                    return s;
+                }
             }
         }
         catch { /* corrupted state -> defaults */ }
@@ -93,5 +109,6 @@ public sealed class StateStore
         }
     }
 }
+
 
 

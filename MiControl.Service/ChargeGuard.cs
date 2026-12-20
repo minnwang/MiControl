@@ -39,8 +39,9 @@ public sealed class ChargeGuard : BackgroundService
 
         await Task.Delay(1500, ct);
 
-        // Startup: firmware state is unknown, push the configured values.
-        RunSafely("startup", applyPolicy: false);
+        // Startup: apply the per-power-state mode for the current AC state,
+        // then push the configured values.
+        RunSafely("startup", applyPolicy: true);
 
         while (!ct.IsCancellationRequested)
         {
@@ -131,16 +132,16 @@ public sealed class ChargeGuard : BackgroundService
         }
     }
 
-    /// <summary>Updates the stored mode when "auto full speed on AC" is enabled.</summary>
+    /// <summary>Switches the stored mode to the configured per-power-state target.</summary>
     private void ApplyPowerPolicy()
     {
         var st = _store.State;
-        if (!st.AutoFullSpeedOnAc) return;
-
         bool ac = IpcServer.PowerStatus().ACLineStatus == 1;
-        var target = ac ? PerfMode.FullSpeed : PerfMode.Smart;
-        if (st.PerfMode != target)
-            _store.Update(s => s.PerfMode = target);
+        var target = ac ? st.OnAcMode : st.OnBatteryMode;
+        if (target is null) return;
+
+        if (st.PerfMode != target.Value)
+            _store.Update(s => s.PerfMode = target.Value);
     }
 
     /// <summary>Writes the configured charge level and performance mode to the firmware.
@@ -181,4 +182,5 @@ public sealed class ChargeGuard : BackgroundService
         base.Dispose();
     }
 }
+
 

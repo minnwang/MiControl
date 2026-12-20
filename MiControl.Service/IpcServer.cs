@@ -181,7 +181,27 @@ public sealed class IpcServer : BackgroundService
                 case "setAutoFull":
                 {
                     bool enabled = req["enabled"]!.GetValue<bool>();
-                    _store.Update(s => s.AutoFullSpeedOnAc = enabled);
+                    _store.Update(s =>
+                    {
+                        s.OnAcMode = enabled ? PerfMode.FullSpeed : null;
+                        s.OnBatteryMode = enabled ? PerfMode.Smart : null;
+                        s.AutoFullSpeedOnAc = false;
+                    });
+                    Reply(writer, Result(true, null));
+                    break;
+                }
+
+                case "setPowerModes":
+                {
+                    // -1 means "do not switch".
+                    int ac = req["onAc"]?.GetValue<int>() ?? -1;
+                    int dc = req["onBattery"]?.GetValue<int>() ?? -1;
+                    _store.Update(s =>
+                    {
+                        s.OnAcMode = ac < 0 ? null : (PerfMode)(byte)ac;
+                        s.OnBatteryMode = dc < 0 ? null : (PerfMode)(byte)dc;
+                        s.AutoFullSpeedOnAc = false;
+                    });
                     Reply(writer, Result(true, null));
                     break;
                 }
@@ -193,7 +213,7 @@ public sealed class IpcServer : BackgroundService
                     {
                         foreach (var kv in _store.State.Hotkeys) hk[kv.Key] = kv.Value;
                     }
-                    Reply(writer, new JsonObject { ["ok"] = true, ["hotkeys"] = hk, ["autoStart"] = _store.State.AutoStart, ["refreshMinutes"] = _store.State.RefreshMinutes });
+                    Reply(writer, new JsonObject { ["ok"] = true, ["hotkeys"] = hk, ["autoStart"] = _store.State.AutoStart, ["refreshMinutes"] = _store.State.RefreshMinutes, ["onAcMode"] = _store.State.OnAcMode is null ? -1 : (int)_store.State.OnAcMode.Value, ["onBatteryMode"] = _store.State.OnBatteryMode is null ? -1 : (int)_store.State.OnBatteryMode.Value });
                     break;
                 }
 
@@ -285,7 +305,9 @@ public sealed class IpcServer : BackgroundService
             ["chargeActualPct"] = actualCharge is null ? -1 : actualCharge.Value.ToPercent(),
             ["health"] = _cachedHealth ?? -1,
             ["watts"] = _cachedWatts ?? -1,
-            ["autoFull"] = st.AutoFullSpeedOnAc,
+            ["autoFull"] = st.OnAcMode == PerfMode.FullSpeed && st.OnBatteryMode == PerfMode.Smart,
+            ["onAcMode"] = st0.OnAcMode is null ? -1 : (int)st0.OnAcMode.Value,
+            ["onBatteryMode"] = st0.OnBatteryMode is null ? -1 : (int)st0.OnBatteryMode.Value,
             ["chargeEnabled"] = st.ChargeProtectEnabled
         };
         return o;
@@ -330,6 +352,7 @@ public sealed class IpcServer : BackgroundService
         return s;
     }
 }
+
 
 
 

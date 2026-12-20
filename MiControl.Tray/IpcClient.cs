@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -17,6 +17,8 @@ public sealed class Status
     public int Health { get; init; }
     public int Watts { get; init; }
     public bool AutoFull { get; init; }
+    public int OnAcMode { get; init; } = -1;
+    public int OnBatteryMode { get; init; } = -1;
     public bool ChargeEnabled { get; init; }
     public string? Message { get; init; }
 }
@@ -164,6 +166,8 @@ public sealed class IpcClient
             Health = r["health"]?.GetValue<int>() ?? -1,
             Watts = r["watts"]?.GetValue<int>() ?? -1,
             AutoFull = r["autoFull"]?.GetValue<bool>() ?? false,
+            OnAcMode = r["onAcMode"]?.GetValue<int>() ?? -1,
+            OnBatteryMode = r["onBatteryMode"]?.GetValue<int>() ?? -1,
             ChargeEnabled = r["chargeEnabled"]?.GetValue<bool>() ?? false
         };
     }
@@ -177,6 +181,12 @@ public sealed class IpcClient
     public (bool ok, string message) SetCharge(int pct)
     {
         var r = Send(new JsonObject { ["cmd"] = "setCharge", ["pct"] = pct });
+        return (r["ok"]?.GetValue<bool>() ?? false, r["message"]?.GetValue<string>() ?? "");
+    }
+
+    public (bool ok, string message) SetPowerModes(int onAc, int onBattery)
+    {
+        var r = Send(new JsonObject { ["cmd"] = "setPowerModes", ["onAc"] = onAc, ["onBattery"] = onBattery });
         return (r["ok"]?.GetValue<bool>() ?? false, r["message"]?.GetValue<string>() ?? "");
     }
 
@@ -241,6 +251,7 @@ public sealed class IpcClient
         return r["ok"]?.GetValue<bool>() ?? false;
     }
 }
+
 
 
 
